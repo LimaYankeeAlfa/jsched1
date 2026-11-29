@@ -18,7 +18,7 @@ const calendar=calendarScreen({today,events:()=>events,state:()=>state,weekStart
 function render(){
 if(calendar.render())return;
 week=plus(calendar.date(),-asDate(calendar.date()).getDay());
-let checklist=location.hash==='#tasks';document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash===(checklist?'#tasks':'#planner')));
+let checklist=location.hash==='#tasks';document.querySelectorAll('.top nav a').forEach(a=>a.classList.toggle('on',a.hash===(checklist?'#tasks':'#planner')));
 let list=events.filter(e=>e.date>=week&&e.date<=plus(week,6)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 showClosures();
 let active=list.filter(e=>!state.closures[e.date]);
@@ -73,5 +73,9 @@ tool('Device reminders','<p>Get notified ten minutes before classes and 9:00 AM 
 const b=$('#deviceAlerts');const refresh=()=>b.textContent=state.alerts?'Turn reminders off':'Enable reminders';refresh();b.onclick=async()=>{try{if(!state.alerts&&!await requestReminders()){$('#alarmStatus').textContent='Allow notifications in the device settings.';return}state.alerts=!state.alerts;await commit();refresh()}catch(error){$('#alarmStatus').textContent=error.message}};return}
 tool('Reminders',`<p>${navigator.onLine?'Online':'Offline'} · Manila time (UTC+8)</p><p>Get an alert 10 minutes before class. Task deadlines are checked at 9:00 AM. Keep JSCHED open for browser reminders.</p><button id="toggleAlerts" class="primary">${state.alerts?'Turn reminders off':'Enable reminders'}</button><hr><p>For offline alarms with JSCHED closed, import this snapshot into a device calendar that supports alarms. Export again after schedule changes.</p><button id="export">Download calendar with alarms</button><p id="permission" role="status"></p>`);$('#export').onclick=exportCalendar;$('#toggleAlerts').onclick=async()=>{state.alerts=!state.alerts;commit();let perm=globalThis.Notification?.permission;if(state.alerts&&perm==='default')try{perm=await Notification.requestPermission()}catch{}$('#permission').textContent=state.alerts?(perm==='granted'?'Browser and in-app reminders enabled.':'In-app reminders enabled. System notifications are unavailable or blocked.'):'Reminders disabled.';$('#toggleAlerts').textContent=state.alerts?'Turn reminders off':'Enable reminders';reminders()}};
 if(native){await reconcile();document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcile()})}else{setInterval(reminders,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reminders()});setTimeout(reminders,1000);}
-panel.onchange=e=>{let t=tasks.find(t=>t.id===e.target.dataset.task);if(t){t.done=e.target.checked;saveTasks()}};window.onhashchange=render;render()
+panel.onchange=e=>{let t=tasks.find(t=>t.id===e.target.dataset.task);if(t){t.done=e.target.checked;saveTasks()}};document.querySelector('.dock').addEventListener('click',e=>{
+ const tab=e.target.closest('a[href^="#"]');if(!tab||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+ e.preventDefault();if(location.hash!==tab.hash)history.pushState(null,'',tab.hash);
+ document.querySelector('.more').open=false;render();window.scrollTo(0,0);
+});window.onhashchange=render;render()
 })().catch(error=>{const notice=document.querySelector('#notice');notice.hidden=false;notice.textContent='JSCHED could not start: '+error.message;document.querySelector('#new').disabled=true});
