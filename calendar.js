@@ -1,3 +1,15 @@
+function photoForDate(date){
+ const day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+ const block=Math.floor(day/4);
+ function hash(n){n=Math.imul(n^(n>>>16),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0}
+ const last=hash(block)%4,previousLast=hash(block-1)%4;
+ const remaining=[0,1,2,3].filter(i=>i!==last);
+ const starters=remaining.filter(i=>i!==previousLast);
+ const first=starters[hash(block+7919)%starters.length];
+ const middle=remaining.filter(i=>i!==first);
+ if(hash(block+104729)%2)middle.reverse();
+ return [first,...middle,last][day-4*block]+1;
+}
 function details({events,tasks,closures,openEvent,openTasks}){
  const el=(tag,cls,text)=>{let n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
  function records(date){return {sessions:events().filter(e=>e.date===date).sort((a,b)=>a.start.localeCompare(b.start)),due:tasks().filter(t=>t.due===date),closed:closures()[date]}}
@@ -6,7 +18,7 @@ function details({events,tasks,closures,openEvent,openTasks}){
  if(closed)box.append(el('p','closure',`Cancelled · ${closed.kind} · ${closed.reason}`));
  for(let [items,isTask] of [[sessions,false],[due,true]])for(let x of items){let b=el('button','agenda-record');b.type='button';b.append(el('span','record-time',isTask?(x.done?'Completed':'Due today'):x.start+'–'+x.end),el('b','',x.title),el('small','',isTask?'Prep checklist':[closed?'Cancelled':x.type,x.room,x.section].filter(Boolean).join(' · ')));b.onclick=()=>isTask?openTasks():openEvent(x.id);box.append(b)}
  if(!sessions.length&&!due.length&&!closed)box.append(el('p','quiet','No events scheduled for this day.'));return box}
- function card(date){let d=new Date(date+'T12:00:00'),card=el('section','landscape-card');card.append(el('b','postmark',date.slice(0,7).replace('-',' / ')),el('strong','date-number',String(d.getDate())),el('b','weekday',d.toLocaleDateString('en-US',{weekday:'long'})));return card}
+ function card(date){let d=new Date(date+'T12:00:00'),card=el('section','landscape-card sky-'+photoForDate(date));card.append(el('b','postmark',date.slice(0,7).replace('-',' / ')),el('strong','date-number',String(d.getDate())),el('b','weekday',d.toLocaleDateString('en-US',{weekday:'long'})));return card}
  return {count,agenda,card};
 }
 export function calendarScreen({today,events,state,weekStart,openWeek,openEvent,openNew}){
