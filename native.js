@@ -17,7 +17,7 @@ export async function openPlanner(){
   const [settings]=await rows('SELECT * FROM settings');
   if(!settings) return null;
   return {
-    events:(await rows('SELECT m.*,l.notes,l.materials,l.caption,l.photo,r.note AS afterNote,r.photos AS afterPhotos FROM meetings m LEFT JOIN lessons l ON l.meeting=m.id LEFT JOIN reflections r ON r.meeting=m.id')).map(e=>({...e,afterPhotos:JSON.parse(e.afterPhotos||'[]')})),
+    events:(await rows('SELECT m.*,l.notes,l.materials,l.caption,l.photo,r.note AS afterNote,r.photos AS afterPhotos,o.seriesId,o.anchor,o.cancelled FROM meetings m LEFT JOIN occurrence o ON o.meeting=m.id LEFT JOIN lessons l ON l.meeting=m.id LEFT JOIN reflections r ON r.meeting=m.id')).map(e=>({...e,afterPhotos:JSON.parse(e.afterPhotos||'[]')})),
     tasks:(await rows('SELECT * FROM tasks')).map(t=>({...t,done:Boolean(t.done)})),
     closures:Object.fromEntries((await rows('SELECT * FROM closures')).map(c=>[c.date,{kind:c.kind,reason:c.reason}])),
     library:await rows('SELECT * FROM templates'),alerts:Boolean(settings.alerts),sent:{}
@@ -62,4 +62,16 @@ export async function syncAlarms(state) {
     notifications.push({id:next++,title:'JSCHED reminder',body:e.title+' · '+e.time+' Manila time',schedule:{at:new Date(e.at),allowWhileIdle:true},extra:{signature},...(android?{channelId:'teacher'}:{})});
   }
   if(notifications.length) await alarms.schedule({notifications});
+}
+
+
+export async function weatherCache(city,value){
+ const key='jsched.forecast.'+city;
+ if(value){
+  if(native)await db.run('INSERT OR REPLACE INTO weather_cache VALUES (?,?)',[city,JSON.stringify(value)]);
+  else localStorage.setItem(key,JSON.stringify(value));
+  return;
+ }
+ const raw=native?(await db.query('SELECT payload FROM weather_cache WHERE city=?',[city])).values?.[0]?.payload:localStorage.getItem(key);
+ return raw?JSON.parse(raw):null;
 }

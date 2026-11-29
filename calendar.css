@@ -62,3 +62,8 @@ nav.dock a[aria-current=page] { color:var(--pink); box-shadow:none; }
 .forecast form {display:grid;gap:8px;max-width:380px}
 .forecast [hidden]{display:none}
 .forecast small {display:block;margin-top:8px}
+
+#form [hidden],.holiday-review[hidden]{display:none}
+#repeatLabel{margin:12px 0;border:1px solid var(--line);border-radius:8px;min-width:0}
+.weekday-options{display:flex;gap:8px;flex-wrap:wrap}.weekday-options label,#repeatLabel>label{display:flex;align-items:center;gap:4px}
+.preview-dates{max-height:42vh;overflow:auto}.teaching{margin-bottom:12px}.teaching button{display:block;margin:8px 0}

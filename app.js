@@ -1,3 +1,5 @@
+import {members,semesterDates,planEdit} from './series.js';
+import {setupBackup} from './backup.js';
 import {holiday,refreshHolidays} from './holidays.js';
 import {calendarScreen} from './calendar.js';
 import {native,openPlanner,writePlanner,photoUrl,savePhoto,requestReminders,syncAlarms} from './native.js';
@@ -15,7 +17,7 @@ let state=loaded||{events,tasks,closures:{},library:[],sent:{},alerts:false};
 events=state.events;tasks=state.tasks;
 let durable=structuredClone(state);
 if(!loaded) await writePlanner(state);
-const calendar=calendarScreen({today,events:()=>events,state:()=>state,weekStart:()=>week,openWeek:s=>{week=plus(s,-asDate(s).getDay())},openEvent:editor,selectClasses});
+const calendar=calendarScreen({today,events:()=>events,state:()=>state,weekStart:()=>week,openWeek:s=>{week=plus(s,-asDate(s).getDay())},openEvent:editor,selectClasses,openReflection,reviewHoliday});
 function render(){
 if(calendar.render())return;
 week=plus(calendar.date(),-asDate(calendar.date()).getDay());
@@ -23,17 +25,48 @@ let checklist=location.hash==='#tasks';document.querySelectorAll('.top nav a').f
 let list=events.filter(e=>e.date>=week&&e.date<=plus(week,6)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 refreshHolidays(week.slice(0,4));refreshHolidays(plus(week,6).slice(0,4));
 showClosures();
-let active=list.filter(e=>!state.closures[e.date]);
+let active=list.filter(e=>!state.closures[e.date]&&!e.cancelled);
 $('#metrics').innerHTML=[['Class','▤','Classes this week',active.filter(e=>e.type==='Class').length],['Preparation','◷','Preparation time',+(active.filter(e=>e.type==='Preparation').reduce((v,e)=>v+minutes(e.end)-minutes(e.start),0)/60).toFixed(1)+' h'],['Meeting','◎','Scheduled meetings',active.filter(e=>e.type==='Meeting').length]].map(([t,ic,label,value])=>`<div class="metric ${t}"><i aria-hidden="true">${ic}</i><div><small>${label}</small><strong>${value}</strong></div></div>`).join('');
 if(checklist){taskScreen();return}
 let days=7,start=Math.min(8,...list.map(e=>Math.floor(minutes(e.start)/60))),end=Math.max(15,...list.map(e=>Math.ceil(minutes(e.end)/60))),dates=Array.from({length:days},(_,i)=>plus(week,i));
-panel.innerHTML=`<div class="toolbar"><div class="switch"><h2>${dateLabel(week,{month:'short',day:'numeric'})} – ${dateLabel(dates.at(-1),{month:'short',day:'numeric',year:'numeric'})}</h2></div><div class="switch"><button data-shift="-1" aria-label="Previous week">‹</button><button data-reset>This week</button><button data-shift="1" aria-label="Next week">›</button></div><div class="switch actions"><button data-select-classes>Select classes</button>${['Week','Agenda'].map(v=>`<button data-view="${v}" aria-pressed="${view===v}" class="${view===v?'active':''}">${v}</button>`).join('')}</div></div><div class="legend">${['Class','Preparation','Meeting'].map(t=>`<span class="${t}">${t}</span>`).join('')}</div>`+(view==='Agenda'?`<div class="list">${list.map(e=>`<div class="item"><span class="pill ${e.type}">${e.type}</span><div><b>${escape(e.title)}${state.closures[e.date]?' · Cancelled':''}</b><small>${dateLabel(e.date,{weekday:'short',day:'numeric',month:'short'})} · ${fmt(e.start)} – ${fmt(e.end)} · ${escape(e.room)}</small></div><button data-id="${e.id}">Edit</button></div>`).join('')||'<p>No events scheduled this week.</p>'}</div>`:`<div class="scroll"><div class="calendar" style="grid-template-columns:65px repeat(${days},minmax(0,1fr));--height:${(end-start)*64}px"><div class="timezone">GMT+8</div>${dates.map(d=>`<button class="dayhead ${d===calendar.date()?'picked':''}" data-day="${d}">${dateLabel(d,{weekday:'short'})}<b>${asDate(d).getDate()}</b></button>`).join('')}<div class="all-label">All day</div>${dates.map(d=>`<div class="all-cell">${holiday(d)?`<button class="holiday-name" data-day="${d}">${escape(holiday(d))}</button>`:''}${state.closures[d]?`<button data-day="${d}">Cancelled</button>`:''}${tasks.filter(t=>t.due===d).map(t=>`<button data-day="${d}">${escape(t.title)}</button>`).join('')}</div>`).join('')}<div class="axis">${Array.from({length:end-start},(_,i)=>`<div class="hour" style="top:${i*64+4}px">${(start+i)%12||12} ${(start+i)<12?'AM':'PM'}</div>`).join('')}</div>${dates.map(d=>`<div class="lane">${list.filter(e=>e.date===d).map(e=>`<button class="event ${e.type} ${state.closures[e.date]?'offday':''}" data-id="${e.id}" style="top:${(minutes(e.start)/60-start)*64+2}px;height:${Math.max(12,(minutes(e.end)-minutes(e.start))*64/60-4)}px"><small>${fmt(e.start)}</small><b>${escape(e.title)}</b><em>${state.closures[e.date]?'Cancelled':escape(e.room)}</em></button>`).join('')}</div>`).join('')}</div></div>`)
+panel.innerHTML=`<div class="toolbar"><div class="switch"><h2>${dateLabel(week,{month:'short',day:'numeric'})} – ${dateLabel(dates.at(-1),{month:'short',day:'numeric',year:'numeric'})}</h2></div><div class="switch"><button data-shift="-1" aria-label="Previous week">‹</button><button data-reset>This week</button><button data-shift="1" aria-label="Next week">›</button></div><div class="switch actions"><button data-select-classes>Select classes</button>${['Week','Agenda'].map(v=>`<button data-view="${v}" aria-pressed="${view===v}" class="${view===v?'active':''}">${v}</button>`).join('')}</div></div><div class="legend">${['Class','Preparation','Meeting'].map(t=>`<span class="${t}">${t}</span>`).join('')}</div>`+(view==='Agenda'?`<div class="list">${list.map(e=>`<div class="item"><span class="pill ${e.type}">${e.type}</span><div><b>${escape(e.title)}${(state.closures[e.date]||e.cancelled)?' · Cancelled':''}</b><small>${dateLabel(e.date,{weekday:'short',day:'numeric',month:'short'})} · ${fmt(e.start)} – ${fmt(e.end)} · ${escape(e.room)}</small></div><button data-id="${e.id}">Edit</button></div>`).join('')||'<p>No events scheduled this week.</p>'}</div>`:`<div class="scroll"><div class="calendar" style="grid-template-columns:65px repeat(${days},minmax(0,1fr));--height:${(end-start)*64}px"><div class="timezone">GMT+8</div>${dates.map(d=>`<button class="dayhead ${d===calendar.date()?'picked':''}" data-day="${d}">${dateLabel(d,{weekday:'short'})}<b>${asDate(d).getDate()}</b></button>`).join('')}<div class="all-label">All day</div>${dates.map(d=>`<div class="all-cell">${holiday(d)?`<button class="holiday-name" data-day="${d}">${escape(holiday(d))}</button>`:''}${state.closures[d]?`<button data-day="${d}">Cancelled</button>`:''}${tasks.filter(t=>t.due===d).map(t=>`<button data-day="${d}">${escape(t.title)}</button>`).join('')}</div>`).join('')}<div class="axis">${Array.from({length:end-start},(_,i)=>`<div class="hour" style="top:${i*64+4}px">${(start+i)%12||12} ${(start+i)<12?'AM':'PM'}</div>`).join('')}</div>${dates.map(d=>`<div class="lane">${list.filter(e=>e.date===d).map(e=>`<button class="event ${e.type} ${(state.closures[e.date]||e.cancelled)?'offday':''}" data-id="${e.id}" style="top:${(minutes(e.start)/60-start)*64+2}px;height:${Math.max(12,(minutes(e.end)-minutes(e.start))*64/60-4)}px"><small>${fmt(e.start)}</small><b>${escape(e.title)}</b><em>${(state.closures[e.date]||e.cancelled)?'Cancelled':escape(e.room)}</em></button>`).join('')}</div>`).join('')}</div></div>`)
 }
 async function saveTasks(){if(await commit())render()}
 async function saveEvents(){if(await commit())dialog.close();render()}
-function editor(id){editing=id||null;let e=events.find(x=>x.id===id)||{title:'',room:'',type:'Class',date:calendar.date(),start:'09:00',end:'10:00',notes:''};form.reset();setupLesson(e);for(let k of ['title','room','type','date','start','end','notes'])form.elements[k].value=e[k];$('#formTitle').textContent=id?'Edit event':'Add event';$('#del').hidden=!id;$('#reflection').hidden=!id;$('#repeatLabel').hidden=!!id;$('#error').textContent='';dialog.showModal();form.elements.title.focus()}
-$('#new').onclick=()=>editor();$('#close').onclick=()=>dialog.close();$('#del').onclick=()=>{if(confirm('Delete this event?')){tasks=tasks.map(t=>t.event===editing?{...t,event:''}:t);events=events.filter(e=>e.id!==editing);saveEvents()}};
-form.onsubmit=e=>{e.preventDefault();let data=new FormData(form),item=Object.fromEntries(data);const previous=events.find(e=>e.id===editing);item.afterNote=previous?.afterNote||'';item.afterPhotos=previous?.afterPhotos||[];item.photo=imageData;item.title=item.title.trim();if(!item.title||item.start>=item.end){$('#error').textContent='Enter an event name and an end time after the start.';return}let count=!editing&&data.has('repeat')?4:1;delete item.repeat;const additions=[];for(let i=0;i<count;i++){let date=plus(item.date,7*i),clash=events.find(e=>e.id!==editing&&e.date===date&&e.start<item.end&&item.start<e.end);if(state.closures[date]&&!(editing&&events.find(e=>e.id===editing)?.date===date)){$('#error').textContent='This day is cancelled. Choose an open date.';return}if(clash){$('#error').textContent=`Overlaps ${clash.title} on ${date} (${fmt(clash.start)} – ${fmt(clash.end)}). Choose another time.`;return}additions.push({...item,date,id:editing||crypto.randomUUID()})}events=events.filter(e=>e.id!==editing).concat(additions);calendar.select(item.date);week=monday(item.date);location.hash='planner';saveEvents()};
+function editor(id){editing=id||null;let e=events.find(x=>x.id===id)||{title:'',room:'',type:'Class',date:calendar.date(),start:'09:00',end:'10:00',notes:''};form.reset();setupLesson(e);for(let k of ['title','room','type','date','start','end','notes'])form.elements[k].value=e[k];$('#formTitle').textContent=id?'Edit event':'Add event';$('#del').hidden=!id;$('#reflection').hidden=!id;$('#repeatLabel').hidden=!!id;$('#scopeLabel').hidden=!e.seriesId;$('#scope').value='one';$('#repeatOptions').hidden=true;$('#until').value=plus(e.date,21);$('#repeatOptions input[value="'+asDate(e.date).getDay()+'"]').checked=true;$('#error').textContent='';dialog.showModal();form.elements.title.focus()}
+$('#new').onclick=()=>editor();$('#close').onclick=()=>dialog.close();$('#recurring').onchange=()=>{$('#repeatOptions').hidden=!$('#recurring').checked};
+function previewDates(title,rows,apply){
+ tool(title,'<p>'+rows.length+' scheduled meeting(s)</p><ul class="preview-dates"></ul><button class="primary" id="applyDates">Confirm</button>');
+ for(const row of [...rows].sort((a,b)=>a.date.localeCompare(b.date))){
+  const li=document.createElement('li'),old=events.find(e=>e.id===row.id);
+  li.textContent=(old&&old.date!==row.date?old.date+' → ':'')+row.date+' · '+fmt(row.start)+' · '+row.title;
+  body.querySelector('ul').append(li);
+ }
+ $('#applyDates').onclick=async()=>{toolsDialog.close();await apply()};
+}
+$('#del').onclick=()=>{
+ const rows=members(events,events.find(e=>e.id===editing),$('#scope').value);
+ previewDates('Delete classes and their notes?',rows,async()=>{
+  const ids=new Set(rows.map(e=>e.id));tasks=tasks.map(t=>ids.has(t.event)?{...t,event:''}:t);
+  events=events.filter(e=>!ids.has(e.id));await saveEvents();
+ });
+};
+form.onsubmit=e=>{
+ e.preventDefault();
+ const item=Object.fromEntries(new FormData(form));item.photo=imageData;item.title=item.title.trim();
+ try{
+  if(!item.title||item.start>=item.end)throw Error('Enter a name and an end time after the start.');
+  const source=events.find(e=>e.id===editing),repeat=!source&&$('#recurring').checked;
+  const weekdays=[...document.querySelectorAll('.weekday-options input:checked')].map(c=>Number(c.value));
+  const dates=repeat?semesterDates(item.date,$('#until').value,weekdays):[item.date];
+  const rows=planEdit(events,state.closures,source,$('#scope').value,item,dates);
+  const apply=async()=>{
+   const ids=new Set(rows.map(r=>r.id));events=events.filter(e=>!ids.has(e.id)).concat(rows);
+   calendar.select(rows[0].date);week=monday(rows[0].date);await saveEvents();
+  };
+  if(repeat||source?.seriesId)previewDates('Review schedule changes',rows,apply);else apply();
+ }catch(error){$('#error').textContent=error.message}
+};
 panel.onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-select-classes')){selectClasses(week,plus(week,6));return}if(b.dataset.day){calendar.select(b.dataset.day);location.hash='day';return}if(b.dataset.id)editor(b.dataset.id);if(b.dataset.shift){calendar.select(plus(calendar.date(),7*Number(b.dataset.shift)));render()}if(b.hasAttribute('data-reset')){calendar.select(today);render()}if(b.dataset.view){view=b.dataset.view;render()}};
 let imageData='',imageVersion=0;
 const toolsDialog=$('#tools'),body=$('#toolBody');
@@ -81,8 +114,9 @@ function selectClasses(start,end){
     if(await commit()){toolsDialog.close();render()}else update();
   };
 }
-$('#reflection').onclick=()=>{
-  const id=editing, event=events.find(e=>e.id===id);
+$('#reflection').onclick=()=>openReflection(editing);
+function openReflection(id){
+  const event=events.find(e=>e.id===id);
   if(!event)return;
   tool('After-class notes','<p id="reflectionClass"></p><form id="reflectionForm"><label>Notes<textarea id="afterNote" rows="4"></textarea></label><label>Add photos<input id="afterFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="afterGallery"></div><p role="status" id="afterStatus"></p><button class="primary">Save after-class notes</button></form>');
   $('#reflectionClass').textContent=event.title+' · '+event.date;
@@ -126,6 +160,26 @@ $('#reflection').onclick=()=>{
 function showClosures(){let days=Object.entries(state.closures).filter(([d])=>d>=week&&d<=plus(week,6)).sort();$('#cancelled').innerHTML=days.map(([d,c])=>`<p class="closure"><b>${escape(d)} · Cancelled (${escape(c.kind)})</b> ${escape(c.reason)} <button data-restore="${d}">Restore day</button></p>`).join('')}
 $('#cancelled').onclick=async e=>{let d=e.target.dataset.restore;if(d){delete state.closures[d];if(!await commit())return;render();message('Day restored. Its scheduled meetings are active again.')}};
 $('#days').onclick=()=>{tool('Day status',`<form id="dayForm"><label>Date<input type="date" name="date" value="${calendar.date()}" required></label><label>Cancellation type<select name="kind"><option>Forced</option><option>Unforced</option></select></label><label>Reason<textarea name="reason" required maxlength="240" placeholder="e.g. Campus closure or personal leave"></textarea></label><p>Sessions stay on the timetable for review. Cancelled days are excluded from totals and reminders.</p><button class="primary">Mark day cancelled</button></form>`);$('#dayForm').onsubmit=async e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target));if(!v.reason.trim())return;state.closures[v.date]={kind:v.kind,reason:v.reason.trim()};calendar.select(v.date);week=monday(v.date);location.hash='planner';if(!await commit())return;toolsDialog.close();render();message('Day cancelled. Open a class to move its lesson content.')}};
+function reviewHoliday(date){
+ const classes=events.filter(e=>e.date===date&&e.type==='Class');
+ tool(holiday(date)||'Review classes','');
+ for(const cl of classes){
+  const row=document.createElement('section'),name=document.createElement('h3');
+  name.textContent=cl.title+' · '+fmt(cl.start)+(cl.cancelled?' · Cancelled':'');
+  row.append(name);
+  for(const action of ['Keep class','Cancel class','Reschedule']){
+   const b=document.createElement('button');b.textContent=action;b.type='button';row.append(b);
+   b.onclick=async()=>{
+    if(action==='Reschedule'){toolsDialog.close();editor(cl.id);form.elements.date.focus();return}
+    if(action==='Keep class'&&state.closures[date]){alert('Restore this cancelled day in Week before keeping a class on it.');return}
+    if(action==='Keep class'&&events.some(e=>e.id!==cl.id&&!e.cancelled&&e.date===date&&e.start<cl.end&&cl.start<e.end)){alert('Another class uses this time. Choose Reschedule.');return}
+    cl.cancelled=action==='Cancel class';
+    if(await commit()){render();reviewHoliday(date)}
+   };
+  }
+  body.append(row);
+ }
+}
 function taskScreen(){let classes=events.filter(e=>e.type==='Class').sort((a,b)=>a.date.localeCompare(b.date));panel.innerHTML=`<div class="toolbar"><h2>Tasks & deadlines</h2><button id="studentPreview">Student deadline preview</button><span>${tasks.filter(t=>t.done).length} of ${tasks.length} complete</span></div><form class="taskgrid"><label>Task<input required maxlength="120" name="title"></label><label>Class meeting<select name="event"><option value="">General task</option>${classes.map(e=>`<option value="${e.id}">${escape(e.title)} · ${escape(e.section||'')} ${e.date} ${e.start}</option>`).join('')}</select></label><label>Due date<input type="date" name="due"></label><label>Audience<select name="audience"><option>Teacher only</option><option>Student-facing</option></select></label><button class="primary">Add task</button></form><div class="list">${tasks.map(t=>{let cl=events.find(e=>e.id===t.event);return `<label class="item ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}><span>${escape(t.title)}<small>${escape(t.audience||'Teacher only')}${cl?' · '+escape(cl.title)+' · '+cl.date:''}${t.due?' · Due '+t.due:''}</small></span></label>`}).join('')}</div>`;$('#studentPreview').onclick=()=>{let visible=tasks.filter(t=>t.audience==='Student-facing');tool('Student-facing deadlines',visible.length?visible.map(t=>`<p><b>${escape(t.title)}</b> · ${escape(t.due||'No due date')}<br>${escape(events.find(e=>e.id===t.event)?.title||'General task')}</p>`).join(''):'<p>No student-facing deadlines.</p>')};$('.taskgrid').onsubmit=e=>{e.preventDefault();let t=Object.fromEntries(new FormData(e.target));t.title=t.title.trim();if(t.title){tasks.push({...t,id:crypto.randomUUID(),done:false});saveTasks()}}}
 function preview(){let p=$('#preview');p.replaceChildren();if(imageData){let im=new Image();photoUrl(imageData).then(url=>im.src=url).catch(()=>im.alt="Image unavailable");im.alt=form.elements.caption.value||'Lesson attachment';p.append(im);let b=document.createElement('button');b.type='button';b.textContent='Remove image';b.onclick=()=>{imageVersion++;imageData='';$('#photo').value='';form.querySelector('.primary').disabled=false;preview()};p.append(b)}}
 $('#photo').onchange=async e=>{let file=e.target.files[0];if(!file)return;let version=++imageVersion,save=form.querySelector('.primary');save.disabled=true;try{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error();let im=await createImageBitmap(file),ratio=Math.min(1,960/Math.max(im.width,im.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(im.width*ratio));canvas.height=Math.max(1,Math.round(im.height*ratio));canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);im.close();if(version===imageVersion){const path=await savePhoto(canvas.toDataURL('image/webp',.72));if(version===imageVersion){imageData=path;preview()}}}catch{if(version===imageVersion)$('#error').textContent='Choose a JPEG, PNG or WebP image under 12 MB.'}finally{if(version===imageVersion)save.disabled=false}};
@@ -133,9 +187,9 @@ function templateOptions(){$('#library').innerHTML='<option value="">Choose a sa
 function setupLesson(e){imageVersion++;form.querySelector('.primary').disabled=false;imageData=e.photo||'';form.elements.materials.value=e.materials||'';form.elements.caption.value=e.caption||'';form.elements.section.value=e.section||'';templateOptions();preview();$('#move').hidden=!editing||e.type!=='Class';let related=tasks.filter(t=>t.event===e.id);$('#related').innerHTML=related.length?'<b>Linked tasks</b>'+related.map(t=>`<p>${t.done?'✓ ':''}${escape(t.title)} · ${escape(t.audience||'Teacher only')}${t.due?' · '+t.due:''}</p>`).join(''):''}
 $('#template').onclick=async()=>{let f=form.elements,title=f.title.value.trim();if(!title){$('#error').textContent='Give this lesson a name first.';return}state.library.push({id:crypto.randomUUID(),title,type:f.type.value,notes:f.notes.value,materials:f.materials.value,caption:f.caption.value,photo:imageData});if(await commit()){templateOptions();$('#error').textContent='Template saved. Apply it to another meeting from the template menu.'}};
 $('#library').onchange=e=>{let t=state.library.find(t=>t.id===e.target.value);if(t){for(let k of ['title','type','notes','caption','materials'])form.elements[k].value=t[k]||'';imageData=t.photo||'';imageVersion++;form.querySelector('.primary').disabled=false;preview()}};
-function shiftPlan(source){let series=events.filter(e=>e.type==='Class'&&e.title.trim().toLowerCase()===source.title.trim().toLowerCase()&&(e.section||'').trim().toLowerCase()===(source.section||'').trim().toLowerCase()&&e.date+e.start>source.date+source.start&&!state.closures[e.date]).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));let path=[source];for(let next of series){path.push(next);if(!next.notes&&!next.materials&&!next.photo&&!next.caption&&!tasks.some(t=>t.event===next.id))return path}return []}
+function shiftPlan(source){let series=events.filter(e=>e.type==='Class'&&e.title.trim().toLowerCase()===source.title.trim().toLowerCase()&&(e.section||'').trim().toLowerCase()===(source.section||'').trim().toLowerCase()&&e.date+e.start>source.date+source.start&&!state.closures[e.date]&&!e.cancelled).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));let path=[source];for(let next of series){path.push(next);if(!next.notes&&!next.materials&&!next.photo&&!next.caption&&!tasks.some(t=>t.event===next.id))return path}return []}
 $('#move').onclick=()=>{let src=events.find(e=>e.id===editing);if(!src)return;let path=shiftPlan(src);tool('Preview lesson move',`<p>${escape(src.title)} · ${escape(src.section||'All sections')}</p>${path.length?`<p>Saved notes, images and linked tasks move together. Times and explicit task deadlines stay fixed.</p><ol>${path.slice(1).map((v,i)=>`<li>${path[i].date} ${path[i].start} → ${v.date} ${v.start}</li>`).join('')}</ol><button id="applyShift" class="primary">Confirm move</button>`:'<p>Add a future meeting with the same class name and section and space for the lesson. Cancelled days are skipped.</p>'}`);if(path.length)$('#applyShift').onclick=async()=>{let dest=new Map(path.slice(1).map((v,i)=>[path[i].id,v.id]));for(let i=path.length-1;i>=0;i--)for(let k of ['notes','photo','caption','materials'])path[i][k]=i?path[i-1][k]||'':'';tasks=tasks.map(t=>dest.has(t.event)?{...t,event:dest.get(t.event)}:t);if(await commit()){toolsDialog.close();dialog.close();render();message('Lesson content moved to the next available meeting.')}}};
-function scheduled(){let items=events.filter(e=>!state.closures[e.date]).map(e=>({id:e.id,title:e.title,date:e.date,time:e.start,end:e.end}));for(let t of tasks.filter(t=>!t.done&&t.due)){let cl=events.find(e=>e.id===t.event);if(!cl||!state.closures[cl.date])items.push({id:t.id,title:'Due: '+t.title,date:t.due,time:'09:00',end:'09:05'})}return items}
+function scheduled(){let items=events.filter(e=>!state.closures[e.date]&&!e.cancelled).map(e=>({id:e.id,title:e.title,date:e.date,time:e.start,end:e.end}));for(let t of tasks.filter(t=>!t.done&&t.due)){let cl=events.find(e=>e.id===t.event);if(!cl||(!state.closures[cl.date]&&!cl.cancelled))items.push({id:t.id,title:'Due: '+t.title,date:t.due,time:'09:00',end:'09:05'})}return items}
 function instant(item,time){return Date.parse(`${item.date}T${time}:00+08:00`)}
 function exportCalendar(){let clean=s=>s.replace(/\\/g,'\\\\').replace(/[;\n,]/g,c=>c==='\n'?'\\n':'\\'+c),stamp=n=>new Date(n).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//JSCHED//Teacher Planner//EN'];for(let e of scheduled())lines.push('BEGIN:VEVENT','UID:'+e.id+'@jsched.local','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(instant(e,e.time)),'DTEND:'+stamp(instant(e,e.end)),'SUMMARY:'+clean(e.title),'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:-PT10M','DESCRIPTION:JSCHED reminder','END:VALARM','END:VEVENT');lines.push('END:VCALENDAR');let url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar'})),a=document.createElement('a');a.href=url;a.download='JSCHED-reminders.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 let registration=null;
@@ -146,9 +200,14 @@ tool('Device reminders','<p>Get notified ten minutes before classes and 9:00 AM 
 const b=$('#deviceAlerts');const refresh=()=>b.textContent=state.alerts?'Turn reminders off':'Enable reminders';refresh();b.onclick=async()=>{try{if(!state.alerts&&!await requestReminders()){$('#alarmStatus').textContent='Allow notifications in the device settings.';return}state.alerts=!state.alerts;await commit();refresh()}catch(error){$('#alarmStatus').textContent=error.message}};return}
 tool('Reminders',`<p>${navigator.onLine?'Online':'Offline'} · Manila time (UTC+8)</p><p>Get an alert 10 minutes before class. Task deadlines are checked at 9:00 AM. Keep JSCHED open for browser reminders.</p><button id="toggleAlerts" class="primary">${state.alerts?'Turn reminders off':'Enable reminders'}</button><hr><p>For offline alarms with JSCHED closed, import this snapshot into a device calendar that supports alarms. Export again after schedule changes.</p><button id="export">Download calendar with alarms</button><p id="permission" role="status"></p>`);$('#export').onclick=exportCalendar;$('#toggleAlerts').onclick=async()=>{state.alerts=!state.alerts;commit();let perm=globalThis.Notification?.permission;if(state.alerts&&perm==='default')try{perm=await Notification.requestPermission()}catch{}$('#permission').textContent=state.alerts?(perm==='granted'?'Browser and in-app reminders enabled.':'In-app reminders enabled. System notifications are unavailable or blocked.'):'Reminders disabled.';$('#toggleAlerts').textContent=state.alerts?'Turn reminders off':'Enable reminders';reminders()}};
 if(native){await reconcile();document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcile()})}else{setInterval(reminders,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reminders()});setTimeout(reminders,1000);}
+setupBackup({button:$('#backup'),tool,body,getState:()=>structuredClone(durable),replace:async next=>{
+ state=next;events=next.events;tasks=next.tasks;
+ const ok=await commit();render();return ok;
+}});
 panel.onchange=e=>{let t=tasks.find(t=>t.id===e.target.dataset.task);if(t){t.done=e.target.checked;saveTasks()}};document.querySelector('.dock').addEventListener('click',e=>{
  const tab=e.target.closest('a[href^="#"]');if(!tab||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
  e.preventDefault();if(location.hash!==tab.hash)history.pushState(null,'',tab.hash);
  document.querySelector('.more').open=false;render();window.scrollTo(0,0);
 });window.addEventListener('jsched-holidays',()=>{if(location.hash==='#planner')render()});window.onhashchange=render;render()
 })().catch(error=>{const notice=document.querySelector('#notice');notice.hidden=false;notice.textContent='JSCHED could not start: '+error.message;document.querySelector('#new').disabled=true});
+
