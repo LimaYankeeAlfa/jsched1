@@ -1,6 +1,7 @@
 export const schema = `
 CREATE TABLE IF NOT EXISTS meetings(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, section TEXT, date TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, room TEXT);
 CREATE TABLE IF NOT EXISTS lessons(meeting TEXT PRIMARY KEY REFERENCES meetings(id), notes TEXT, materials TEXT, caption TEXT, photo TEXT);
+CREATE TABLE IF NOT EXISTS reflections(meeting TEXT PRIMARY KEY REFERENCES meetings(id), note TEXT, photos TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, title TEXT NOT NULL, event TEXT REFERENCES meetings(id), due TEXT, audience TEXT, done INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS closures(date TEXT PRIMARY KEY, kind TEXT NOT NULL, reason TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT, notes TEXT, materials TEXT, caption TEXT, photo TEXT);
@@ -10,12 +11,13 @@ CREATE INDEX IF NOT EXISTS ix_meetings_date ON meetings(date,start);`;
 // One transaction replaces the working set. Failed or interrupted writes leave
 // the last complete timetable intact, including its related tasks and lessons.
 export function statements(state) {
-  const batch = ['tasks','lessons','meetings','closures','templates','settings'].map(t => ({statement:'DELETE FROM '+t, values:[]}));
+  const batch = ['reflections','tasks','lessons','meetings','closures','templates','settings'].map(t => ({statement:'DELETE FROM '+t, values:[]}));
   function insert(table, values) {
     batch.push({statement:'INSERT INTO '+table+' VALUES ('+values.map(()=>'?').join(',')+')', values:values.map(v=>v??'')});
   }
   for (const e of state.events) {
     insert('meetings',[e.id,e.title,e.type,e.section,e.date,e.start,e.end,e.room]);
+    if(e.afterNote || e.afterPhotos?.length) insert('reflections',[e.id,e.afterNote||'',JSON.stringify(e.afterPhotos||[])]);
     insert('lessons',[e.id,e.notes,e.materials,e.caption,e.photo]);
   }
   for (const t of state.tasks) {

@@ -17,7 +17,7 @@ export async function openPlanner(){
   const [settings]=await rows('SELECT * FROM settings');
   if(!settings) return null;
   return {
-    events:await rows('SELECT m.*,l.notes,l.materials,l.caption,l.photo FROM meetings m LEFT JOIN lessons l ON l.meeting=m.id'),
+    events:(await rows('SELECT m.*,l.notes,l.materials,l.caption,l.photo,r.note AS afterNote,r.photos AS afterPhotos FROM meetings m LEFT JOIN lessons l ON l.meeting=m.id LEFT JOIN reflections r ON r.meeting=m.id')).map(e=>({...e,afterPhotos:JSON.parse(e.afterPhotos||'[]')})),
     tasks:(await rows('SELECT * FROM tasks')).map(t=>({...t,done:Boolean(t.done)})),
     closures:Object.fromEntries((await rows('SELECT * FROM closures')).map(c=>[c.date,{kind:c.kind,reason:c.reason}])),
     library:await rows('SELECT * FROM templates'),alerts:Boolean(settings.alerts),sent:{}

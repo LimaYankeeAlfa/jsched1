@@ -14,7 +14,7 @@ let state=loaded||{events,tasks,closures:{},library:[],sent:{},alerts:false};
 events=state.events;tasks=state.tasks;
 let durable=structuredClone(state);
 if(!loaded) await writePlanner(state);
-const calendar=calendarScreen({today,events:()=>events,state:()=>state,weekStart:()=>week,openWeek:s=>{week=plus(s,-asDate(s).getDay())},openEvent:editor});
+const calendar=calendarScreen({today,events:()=>events,state:()=>state,weekStart:()=>week,openWeek:s=>{week=plus(s,-asDate(s).getDay())},openEvent:editor,selectClasses});
 function render(){
 if(calendar.render())return;
 week=plus(calendar.date(),-asDate(calendar.date()).getDay());
@@ -25,14 +25,14 @@ let active=list.filter(e=>!state.closures[e.date]);
 $('#metrics').innerHTML=[['Class','▤','Classes this week',active.filter(e=>e.type==='Class').length],['Preparation','◷','Preparation time',+(active.filter(e=>e.type==='Preparation').reduce((v,e)=>v+minutes(e.end)-minutes(e.start),0)/60).toFixed(1)+' h'],['Meeting','◎','Scheduled meetings',active.filter(e=>e.type==='Meeting').length]].map(([t,ic,label,value])=>`<div class="metric ${t}"><i aria-hidden="true">${ic}</i><div><small>${label}</small><strong>${value}</strong></div></div>`).join('');
 if(checklist){taskScreen();return}
 let days=7,start=Math.min(8,...list.map(e=>Math.floor(minutes(e.start)/60))),end=Math.max(15,...list.map(e=>Math.ceil(minutes(e.end)/60))),dates=Array.from({length:days},(_,i)=>plus(week,i));
-panel.innerHTML=`<div class="toolbar"><div class="switch"><h2>${dateLabel(week,{month:'short',day:'numeric'})} – ${dateLabel(dates.at(-1),{month:'short',day:'numeric',year:'numeric'})}</h2></div><div class="switch"><button data-shift="-1" aria-label="Previous week">‹</button><button data-reset>This week</button><button data-shift="1" aria-label="Next week">›</button></div><div class="switch actions">${['Week','Agenda'].map(v=>`<button data-view="${v}" aria-pressed="${view===v}" class="${view===v?'active':''}">${v}</button>`).join('')}</div></div><div class="legend">${['Class','Preparation','Meeting'].map(t=>`<span class="${t}">${t}</span>`).join('')}</div>`+(view==='Agenda'?`<div class="list">${list.map(e=>`<div class="item"><span class="pill ${e.type}">${e.type}</span><div><b>${escape(e.title)}${state.closures[e.date]?' · Cancelled':''}</b><small>${dateLabel(e.date,{weekday:'short',day:'numeric',month:'short'})} · ${fmt(e.start)} – ${fmt(e.end)} · ${escape(e.room)}</small></div><button data-id="${e.id}">Edit</button></div>`).join('')||'<p>No events scheduled this week.</p>'}</div>`:`<div class="scroll"><div class="calendar" style="grid-template-columns:65px repeat(${days},minmax(0,1fr));--height:${(end-start)*64}px"><div class="timezone">GMT+8</div>${dates.map(d=>`<button class="dayhead ${d===calendar.date()?'picked':''}" data-day="${d}">${dateLabel(d,{weekday:'short'})}<b>${asDate(d).getDate()}</b></button>`).join('')}<div class="all-label">All day</div>${dates.map(d=>`<div class="all-cell">${state.closures[d]?`<button data-day="${d}">Cancelled</button>`:''}${tasks.filter(t=>t.due===d).map(t=>`<button data-day="${d}">${escape(t.title)}</button>`).join('')}</div>`).join('')}<div class="axis">${Array.from({length:end-start},(_,i)=>`<div class="hour" style="top:${i*64+4}px">${(start+i)%12||12} ${(start+i)<12?'AM':'PM'}</div>`).join('')}</div>${dates.map(d=>`<div class="lane">${list.filter(e=>e.date===d).map(e=>`<button class="event ${e.type} ${state.closures[e.date]?'offday':''}" data-id="${e.id}" style="top:${(minutes(e.start)/60-start)*64+2}px;height:${Math.max(12,(minutes(e.end)-minutes(e.start))*64/60-4)}px"><small>${fmt(e.start)}</small><b>${escape(e.title)}</b><em>${state.closures[e.date]?'Cancelled':escape(e.room)}</em></button>`).join('')}</div>`).join('')}</div></div>`)
+panel.innerHTML=`<div class="toolbar"><div class="switch"><h2>${dateLabel(week,{month:'short',day:'numeric'})} – ${dateLabel(dates.at(-1),{month:'short',day:'numeric',year:'numeric'})}</h2></div><div class="switch"><button data-shift="-1" aria-label="Previous week">‹</button><button data-reset>This week</button><button data-shift="1" aria-label="Next week">›</button></div><div class="switch actions"><button data-select-classes>Select classes</button>${['Week','Agenda'].map(v=>`<button data-view="${v}" aria-pressed="${view===v}" class="${view===v?'active':''}">${v}</button>`).join('')}</div></div><div class="legend">${['Class','Preparation','Meeting'].map(t=>`<span class="${t}">${t}</span>`).join('')}</div>`+(view==='Agenda'?`<div class="list">${list.map(e=>`<div class="item"><span class="pill ${e.type}">${e.type}</span><div><b>${escape(e.title)}${state.closures[e.date]?' · Cancelled':''}</b><small>${dateLabel(e.date,{weekday:'short',day:'numeric',month:'short'})} · ${fmt(e.start)} – ${fmt(e.end)} · ${escape(e.room)}</small></div><button data-id="${e.id}">Edit</button></div>`).join('')||'<p>No events scheduled this week.</p>'}</div>`:`<div class="scroll"><div class="calendar" style="grid-template-columns:65px repeat(${days},minmax(0,1fr));--height:${(end-start)*64}px"><div class="timezone">GMT+8</div>${dates.map(d=>`<button class="dayhead ${d===calendar.date()?'picked':''}" data-day="${d}">${dateLabel(d,{weekday:'short'})}<b>${asDate(d).getDate()}</b></button>`).join('')}<div class="all-label">All day</div>${dates.map(d=>`<div class="all-cell">${state.closures[d]?`<button data-day="${d}">Cancelled</button>`:''}${tasks.filter(t=>t.due===d).map(t=>`<button data-day="${d}">${escape(t.title)}</button>`).join('')}</div>`).join('')}<div class="axis">${Array.from({length:end-start},(_,i)=>`<div class="hour" style="top:${i*64+4}px">${(start+i)%12||12} ${(start+i)<12?'AM':'PM'}</div>`).join('')}</div>${dates.map(d=>`<div class="lane">${list.filter(e=>e.date===d).map(e=>`<button class="event ${e.type} ${state.closures[e.date]?'offday':''}" data-id="${e.id}" style="top:${(minutes(e.start)/60-start)*64+2}px;height:${Math.max(12,(minutes(e.end)-minutes(e.start))*64/60-4)}px"><small>${fmt(e.start)}</small><b>${escape(e.title)}</b><em>${state.closures[e.date]?'Cancelled':escape(e.room)}</em></button>`).join('')}</div>`).join('')}</div></div>`)
 }
 async function saveTasks(){if(await commit())render()}
 async function saveEvents(){if(await commit())dialog.close();render()}
-function editor(id){editing=id||null;let e=events.find(x=>x.id===id)||{title:'',room:'',type:'Class',date:calendar.date(),start:'09:00',end:'10:00',notes:''};form.reset();setupLesson(e);for(let k of ['title','room','type','date','start','end','notes'])form.elements[k].value=e[k];$('#formTitle').textContent=id?'Edit event':'Add event';$('#del').hidden=!id;$('#repeatLabel').hidden=!!id;$('#error').textContent='';dialog.showModal();form.elements.title.focus()}
+function editor(id){editing=id||null;let e=events.find(x=>x.id===id)||{title:'',room:'',type:'Class',date:calendar.date(),start:'09:00',end:'10:00',notes:''};form.reset();setupLesson(e);for(let k of ['title','room','type','date','start','end','notes'])form.elements[k].value=e[k];$('#formTitle').textContent=id?'Edit event':'Add event';$('#del').hidden=!id;$('#reflection').hidden=!id;$('#repeatLabel').hidden=!!id;$('#error').textContent='';dialog.showModal();form.elements.title.focus()}
 $('#new').onclick=()=>editor();$('#close').onclick=()=>dialog.close();$('#del').onclick=()=>{if(confirm('Delete this event?')){tasks=tasks.map(t=>t.event===editing?{...t,event:''}:t);events=events.filter(e=>e.id!==editing);saveEvents()}};
-form.onsubmit=e=>{e.preventDefault();let data=new FormData(form),item=Object.fromEntries(data);item.photo=imageData;item.title=item.title.trim();if(!item.title||item.start>=item.end){$('#error').textContent='Enter an event name and an end time after the start.';return}let count=!editing&&data.has('repeat')?4:1;delete item.repeat;const additions=[];for(let i=0;i<count;i++){let date=plus(item.date,7*i),clash=events.find(e=>e.id!==editing&&e.date===date&&e.start<item.end&&item.start<e.end);if(state.closures[date]&&!(editing&&events.find(e=>e.id===editing)?.date===date)){$('#error').textContent='This day is cancelled. Choose an open date.';return}if(clash){$('#error').textContent=`Overlaps ${clash.title} on ${date} (${fmt(clash.start)} – ${fmt(clash.end)}). Choose another time.`;return}additions.push({...item,date,id:editing||crypto.randomUUID()})}events=events.filter(e=>e.id!==editing).concat(additions);calendar.select(item.date);week=monday(item.date);location.hash='planner';saveEvents()};
-panel.onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.day){calendar.select(b.dataset.day);location.hash='day';return}if(b.dataset.id)editor(b.dataset.id);if(b.dataset.shift){calendar.select(plus(calendar.date(),7*Number(b.dataset.shift)));render()}if(b.hasAttribute('data-reset')){calendar.select(today);render()}if(b.dataset.view){view=b.dataset.view;render()}};
+form.onsubmit=e=>{e.preventDefault();let data=new FormData(form),item=Object.fromEntries(data);const previous=events.find(e=>e.id===editing);item.afterNote=previous?.afterNote||'';item.afterPhotos=previous?.afterPhotos||[];item.photo=imageData;item.title=item.title.trim();if(!item.title||item.start>=item.end){$('#error').textContent='Enter an event name and an end time after the start.';return}let count=!editing&&data.has('repeat')?4:1;delete item.repeat;const additions=[];for(let i=0;i<count;i++){let date=plus(item.date,7*i),clash=events.find(e=>e.id!==editing&&e.date===date&&e.start<item.end&&item.start<e.end);if(state.closures[date]&&!(editing&&events.find(e=>e.id===editing)?.date===date)){$('#error').textContent='This day is cancelled. Choose an open date.';return}if(clash){$('#error').textContent=`Overlaps ${clash.title} on ${date} (${fmt(clash.start)} – ${fmt(clash.end)}). Choose another time.`;return}additions.push({...item,date,id:editing||crypto.randomUUID()})}events=events.filter(e=>e.id!==editing).concat(additions);calendar.select(item.date);week=monday(item.date);location.hash='planner';saveEvents()};
+panel.onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-select-classes')){selectClasses(week,plus(week,6));return}if(b.dataset.day){calendar.select(b.dataset.day);location.hash='day';return}if(b.dataset.id)editor(b.dataset.id);if(b.dataset.shift){calendar.select(plus(calendar.date(),7*Number(b.dataset.shift)));render()}if(b.hasAttribute('data-reset')){calendar.select(today);render()}if(b.dataset.view){view=b.dataset.view;render()}};
 let imageData='',imageVersion=0;
 const toolsDialog=$('#tools'),body=$('#toolBody');
 function message(s){$('#notice').hidden=false;$('#notice').textContent=s}
@@ -50,6 +50,77 @@ let alarmQueue=Promise.resolve();
 function reconcile(){if(!native)return Promise.resolve();const copy=structuredClone(durable);alarmQueue=alarmQueue.then(()=>syncAlarms(copy)).catch(error=>message('Planner saved. Reminder update needs attention: '+error.message));return alarmQueue}
 function tool(title,markup){$('#toolTitle').textContent=title;body.innerHTML=markup;if(!toolsDialog.open)toolsDialog.showModal()}
 $('#dismiss').onclick=()=>toolsDialog.close();
+function selectClasses(start,end){
+  const choices=events.filter(e=>e.type==='Class' && e.date>=start && e.date<=end)
+    .sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+  tool('Select classes', '<p>'+escape(start===end?start:start+' – '+end)+'</p>');
+  if(!choices.length){body.insertAdjacentHTML('beforeend','<p>No classes scheduled here.</p>');return}
+  body.insertAdjacentHTML('beforeend','<label class="class-choice"><input type="checkbox" id="selectAll">Select all classes</label><div id="classChoices"></div><button id="bulkDelete" disabled>Delete selected</button>');
+  const selected=new Set(), all=$('#selectAll'), remove=$('#bulkDelete'), list=$('#classChoices');
+  for(const c of choices){
+    const row=document.createElement('label'), check=document.createElement('input');
+    row.className='class-choice';check.type='checkbox';check.value=c.id;
+    row.append(check,document.createTextNode(c.date+' · '+fmt(c.start)+' · '+c.title+(c.section?' · '+c.section:'')));
+    list.append(row);
+  }
+  function update(){
+    selected.clear();
+    for(const check of list.querySelectorAll('input:checked'))selected.add(check.value);
+    all.checked=selected.size===choices.length;all.indeterminate=selected.size>0&&!all.checked;
+    remove.disabled=!selected.size;remove.textContent='Delete selected ('+selected.size+')';
+  }
+  all.onchange=()=>{for(const check of list.querySelectorAll('input'))check.checked=all.checked;update()};
+  list.onchange=update;
+  remove.onclick=async()=>{
+    if(!selected.size || !confirm('Delete '+selected.size+' selected class schedule(s), including their lesson content and after-class notes and photos? Linked prep tasks will be kept.'))return;
+    remove.disabled=true;
+    events=events.filter(e=>!selected.has(e.id));
+    tasks=tasks.map(t=>selected.has(t.event)?{...t,event:''}:t);
+    if(await commit()){toolsDialog.close();render()}else update();
+  };
+}
+$('#reflection').onclick=()=>{
+  const id=editing, event=events.find(e=>e.id===id);
+  if(!event)return;
+  tool('After-class notes','<p id="reflectionClass"></p><form id="reflectionForm"><label>Notes<textarea id="afterNote" rows="4"></textarea></label><label>Add photos<input id="afterFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="afterGallery"></div><p role="status" id="afterStatus"></p><button class="primary">Save after-class notes</button></form>');
+  $('#reflectionClass').textContent=event.title+' · '+event.date;
+  const f=$('#reflectionForm'), note=$('#afterNote'), picker=$('#afterFiles'), status=$('#afterStatus'), gallery=$('#afterGallery'), save=f.querySelector('button.primary');
+  note.value=event.afterNote||'';
+  let photos=[...(event.afterPhotos||[])];
+  function draw(){
+    gallery.replaceChildren();
+    photos.forEach((src,index)=>{
+      const row=document.createElement('div'), img=new Image(), remove=document.createElement('button');
+      img.src=src;img.alt='After-class photo '+(index+1);remove.type='button';remove.textContent='Remove photo '+(index+1);
+      remove.onclick=()=>{photos.splice(index,1);draw()};row.append(img,remove);gallery.append(row);
+    });
+  }
+  draw();
+  picker.onchange=async()=>{
+    const files=[...picker.files];save.disabled=picker.disabled=true;status.textContent='Preparing photos…';
+    try{
+      const added=[];
+      for(const file of files){
+        if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('Choose JPEG, PNG or WebP photos up to 12 MB each.');
+        const url=URL.createObjectURL(file), img=new Image();
+        try{
+          img.src=url;await img.decode();
+          const ratio=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+          canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);added.push(canvas.toDataURL('image/webp',.72));
+        }finally{URL.revokeObjectURL(url)}
+      }
+      photos.push(...added);draw();status.textContent='';
+    }catch(error){status.textContent=error.message}
+    finally{picker.value='';save.disabled=picker.disabled=false}
+  };
+  f.onsubmit=async e=>{
+    e.preventDefault();if(save.disabled)return;
+    const current=events.find(item=>item.id===id);if(!current)return;
+    save.disabled=true;current.afterNote=note.value.trim();current.afterPhotos=photos.slice();
+    if(await commit()){toolsDialog.close();message('After-class notes saved.')}save.disabled=false;
+  };
+};
 function showClosures(){let days=Object.entries(state.closures).filter(([d])=>d>=week&&d<=plus(week,6)).sort();$('#cancelled').innerHTML=days.map(([d,c])=>`<p class="closure"><b>${escape(d)} · Cancelled (${escape(c.kind)})</b> ${escape(c.reason)} <button data-restore="${d}">Restore day</button></p>`).join('')}
 $('#cancelled').onclick=async e=>{let d=e.target.dataset.restore;if(d){delete state.closures[d];if(!await commit())return;render();message('Day restored. Its scheduled meetings are active again.')}};
 $('#days').onclick=()=>{tool('Day status',`<form id="dayForm"><label>Date<input type="date" name="date" value="${calendar.date()}" required></label><label>Cancellation type<select name="kind"><option>Forced</option><option>Unforced</option></select></label><label>Reason<textarea name="reason" required maxlength="240" placeholder="e.g. Campus closure or personal leave"></textarea></label><p>Sessions stay on the timetable for review. Cancelled days are excluded from totals and reminders.</p><button class="primary">Mark day cancelled</button></form>`);$('#dayForm').onsubmit=async e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target));if(!v.reason.trim())return;state.closures[v.date]={kind:v.kind,reason:v.reason.trim()};calendar.select(v.date);week=monday(v.date);location.hash='planner';if(!await commit())return;toolsDialog.close();render();message('Day cancelled. Open a class to move its lesson content.')}};
