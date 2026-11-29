@@ -2,5 +2,16 @@
   "appId": "ph.jsched.teacher",
   "appName": "JSCHED",
   "webDir": "dist",
-  "plugins": {"LocalNotifications":{"presentationOptions":["badge","sound","alert"]}}
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
 }

@@ -19,3 +19,19 @@ nav.dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;width:
 nav.dock a{height:auto;min-width:0;text-align:center;justify-self:stretch;color:var(--cloud)}
 nav.dock a[aria-current=page]{color:var(--pink)}
 .wallpaper-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.wallpaper-tools span{font-size:14px}
+
+/* Keep system indicators legible as the calendar scrolls under a cutout. */
+header { padding-top: env(safe-area-inset-top, 0px); }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--navy);
+  z-index: 10;
+  pointer-events: none;
+}
+body { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+@media (orientation: landscape) {
+  body, nav.dock { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+}
