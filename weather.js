@@ -19,14 +19,19 @@ async function download(city){
  try{await weatherCache(city,payload)}catch{}
  return payload;
 }
-export function forecastPanel(date,today){
+export function forecastPanel(date,today,card){
  const box=document.createElement('section');box.className='date-agenda forecast';
- box.innerHTML='<h2>Weather forecast</h2><label>Campus city<select></select></label><p role="status"></p><small></small><p><a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather by Open-Meteo</a> · <a href="https://pagasa.dost.gov.ph/weather/weather-outlook-selected-philippine-cities" target="_blank" rel="noopener">PAGASA outlook</a></p>';
- const select=box.querySelector('select'),message=box.querySelector('[role=status]'),stamp=box.querySelector('small');
+ box.innerHTML='<h2>Weather forecast</h2><label>Campus city<select></select></label><p><a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather by Open-Meteo</a> · <a href="https://pagasa.dost.gov.ph/weather/weather-outlook-selected-philippine-cities" target="_blank" rel="noopener">PAGASA outlook</a></p>';
+ const overlay=document.createElement('section');
+ overlay.className='photo-forecast';
+ overlay.setAttribute('aria-label','Daily forecast');
+ overlay.innerHTML='<strong></strong><p role="status"></p><small></small><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>';
+ card.append(overlay);
+ const select=box.querySelector('select'),message=overlay.querySelector('p'),stamp=overlay.querySelector('small');
  for(const city of Object.keys(cities))select.add(new Option(city,city));
  const saved=localStorage.getItem('jsched.weather.city');select.value=cities[saved]?saved:'Tacloban';
  async function show(){
-  const city=select.value;stamp.textContent='';
+  const city=select.value;stamp.textContent='';overlay.querySelector('strong').textContent=city+' forecast';
   const days=(Date.parse(date)-Date.parse(today))/86400000;
   if(days<0||days>6){message.textContent='Forecasts cover today and the next six days.';return}
   message.textContent='Loading forecast…';
