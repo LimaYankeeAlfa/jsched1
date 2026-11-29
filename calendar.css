@@ -44,3 +44,21 @@ nav.dock a[aria-current=page] { color:var(--pink); box-shadow:none; }
 #afterGallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; }
 #afterGallery img { display:block; width:100%; height:110px; object-fit:contain; }
 #reflectionForm { display:grid; gap:12px; }
+
+#dialog { color-scheme:light; background:white; max-width:calc(100vw - 20px); }
+#form .pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#form label, #form .pair { min-width:0; }
+#form :is(select,input[type=date],input[type=time]) {
+ display:block; box-sizing:border-box; width:100%; max-width:100%; min-width:0;
+ min-height:46px; padding:9px 10px; font-size:16px; line-height:1.35;
+ background-color:white; color:var(--navy); border:1px solid #98a7b7; border-radius:8px;
+}
+#form select { text-overflow:ellipsis; }
+#form option { background:white; color:var(--navy); }
+#form input::-webkit-date-and-time-value { text-align:left; margin:0; }
+@media(max-width:430px){ #form .pair {grid-template-columns:minmax(0,1fr);gap:0} }
+.dates .holiday-date { text-decoration:underline; text-decoration-color:var(--rose); text-underline-offset:2px; }
+.holiday-name { color:var(--rose); font-weight:700; }
+.forecast form {display:grid;gap:8px;max-width:380px}
+.forecast [hidden]{display:none}
+.forecast small {display:block;margin-top:8px}
