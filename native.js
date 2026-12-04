@@ -5,8 +5,14 @@ import { LocalNotifications as alarms } from '@capacitor/local-notifications';
 import { schema, statements, alarmPlan } from './model.js';
 
 export const native=Capacitor.isNativePlatform();
+export const desktop=typeof window.__TAURI__?.core?.invoke==='function';
+export async function desktopCommand(name,args) {
+  try{return await window.__TAURI__.core.invoke(name,args)}
+  catch(error){throw new Error(String(error))}
+}
 let db;
 export async function openPlanner(){
+  if(desktop)return desktopCommand('load_planner');
   if(!native) return JSON.parse(localStorage.getItem('jsched.v2')||'null');
   const sqlite=new SQLiteConnection(CapacitorSQLite);
   db=await sqlite.createConnection('jsched',false,'no-encryption',1,false);
@@ -24,7 +30,8 @@ export async function openPlanner(){
   };
 }
 export async function writePlanner(state) {
-  if(native) await db.executeSet(statements(state),true);
+  if(desktop)await desktopCommand('save_planner',{planner:state});
+  else if(native) await db.executeSet(statements(state),true);
   else localStorage.setItem('jsched.v2',JSON.stringify(state));
 }
 export async function savePhoto(data) {

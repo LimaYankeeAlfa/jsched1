@@ -1,5 +1,5 @@
 import {Directory,Encoding,Filesystem} from '@capacitor/filesystem';
-import {native} from './native.js';
+import {desktop,desktopCommand,native} from './native.js';
 
 const image=value=>typeof value==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(value);
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]+$/.test(value);
@@ -60,6 +60,7 @@ async function exportFile(planner){
  const backup={format:'JSCHED',version:1,planner,wallpapers:background,handle:localStorage.getItem('jsched.handle'),city:localStorage.getItem('jsched.weather.city')};
  inspectBackup(backup);
  const name='JSCHED-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',data=JSON.stringify(backup);
+ if(desktop)return 'Saved to '+await desktopCommand('export_backup',{data});
  if(native){
   const {uri}=await Filesystem.writeFile({path:name,directory:Directory.Documents,encoding:Encoding.UTF8,data});
   return 'Saved in Documents: '+decodeURI(uri);

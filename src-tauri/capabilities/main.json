@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Main JSCHED planner window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

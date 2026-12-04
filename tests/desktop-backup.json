@@ -1,0 +1,55 @@
+{
+  "format": "JSCHED",
+  "version": 1,
+  "planner": {
+    "events": [
+      {
+        "id": "class-a",
+        "title": "Database lab",
+        "type": "Class",
+        "start": "09:00",
+        "end": "10:00",
+        "date": "2026-12-07",
+        "anchor": "2026-12-07",
+        "seriesId": "lab",
+        "room": "Lab 2",
+        "afterNote": "Practised joins",
+        "afterPhotos": [
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2nUAAAAASUVORK5CYII="
+        ],
+        "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2nUAAAAASUVORK5CYII="
+      },
+      {
+        "id": "class-b",
+        "title": "Database lab",
+        "type": "Class",
+        "start": "09:00",
+        "end": "10:00",
+        "date": "2026-12-09",
+        "anchor": "2026-12-09",
+        "seriesId": "lab",
+        "room": "Lab 2",
+        "afterNote": "",
+        "afterPhotos": [],
+        "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2nUAAAAASUVORK5CYII="
+      }
+    ],
+    "tasks": [
+      {
+        "id": "prep",
+        "title": "Print worksheet",
+        "event": "class-b",
+        "done": false
+      }
+    ],
+    "library": [],
+    "closures": {},
+    "alerts": false,
+    "sent": {}
+  },
+  "handle": "teacher",
+  "city": "Tacloban",
+  "wallpapers": {
+    "2026-12-07": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2nUAAAAASUVORK5CYII="
+  }
+}
