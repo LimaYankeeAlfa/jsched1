@@ -32,4 +32,13 @@ with sync_playwright() as pw:
  for p in pages:
   e=p.evaluate("JSON.parse(localStorage.getItem('jsched.v2')).events[0]")
   assert e['room']=='Room 201' and e['afterNote']=='Johann’s revision' and len(e['afterPhotos'])==2
+ # Keep the second pairing connected and exercise a normal planner edit.
+ a,z=pages
+ if not a.locator('.more').evaluate('(e)=>e.open'):a.locator('.more summary').click()
+ a.locator('#new').click()
+ a.locator('[name=title]').fill('Synced class')
+ a.locator('[name=date]').fill('2032-01-12')
+ a.get_by_text('Save event',exact=True).click()
+ z.wait_for_function("JSON.parse(localStorage.getItem('jsched.v2')).events.some(e=>e.title==='Synced class')",timeout=15000)
+ print('Verified connected auto-sync after a local edit.')
  print('Verified two isolated clients, encrypted WebRTC, second pairing, independent offline changes and attachment list.')

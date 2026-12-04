@@ -84,6 +84,7 @@ async function commit(syncWrite=false){
   catch(error){state=structuredClone(durable);events=state.events;tasks=state.tasks;render();alert('Could not save changes: '+error.message);return false}
   finally{document.body.inert=false}
   await reconcile();
+  if(!syncWrite&&state.syncPending?.length)window.dispatchEvent(new Event('jsched-local-edit'));
   return true;
 }
 let alarmQueue=Promise.resolve();

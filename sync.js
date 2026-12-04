@@ -17,7 +17,7 @@ async function checkpoint(key,value){
 }
 function validRows(rows,media){
  if(!rows||Array.isArray(rows)||typeof rows!=='object')throw Error('Invalid sync records.');
- const allowed=new Set(media?['photo','afterPhotos']:['title','type','section','date','start','end','room','notes','materials','caption','seriesId','anchor','afterNote','cancelled','event','due','audience','done','kind','reason']);
+ const allowed=new Set(media?['photo','afterPhotos']:['title','type','section','date','start','end','room','notes','materials','caption','seriesId','anchor','afterNote','cancelled','event','due','audience','done','kind','reason','photoSignature']);
  for(const [key,row] of Object.entries(rows)){
   if(!/^(events|tasks|library|closures)\/[a-zA-Z0-9_-]+$/.test(key)||!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(k=>!allowed.has(k)))throw Error('Invalid sync record.');
  }
@@ -51,14 +51,32 @@ function resolveMedia(rows,blobs){
  return result;
 }
 export function setupSync({button,tool,dialog,body,getState,replace}){
+ let linked=null;
+ window.addEventListener('jsched-local-edit',()=>linked?.queue());
  button.onclick=()=>{
+  if(linked){
+   tool('Sync devices','<p data-live role="status"></p><button data-sync-now>Sync now</button> <button data-end>Disconnect</button>');
+   body.querySelector('[data-live]').textContent=linked.status();
+   body.querySelector('[data-sync-now]').onclick=()=>linked?.queue();
+   body.querySelector('[data-end]').onclick=()=>{linked?.stop();dialog.close()};
+   return;
+  }
   tool('Sync devices','<p>Connect both devices to the same Wi-Fi or hotspot. Open this screen on both. Start on Windows, then join on the phone.</p><button data-start>Start pairing</button> <button data-join>Join pairing</button><section class="sync-code" hidden><label>My pairing code<textarea readonly></textarea></label><canvas></canvas><button data-copy>Copy code</button></section><section data-input hidden><label>Code from the other device<textarea placeholder="Paste the code or use your camera app to scan its QR"></textarea></label><button data-accept>Use code</button></section><p role="status"></p><button data-verify hidden>Codes match · Sync now</button>');
   const el=s=>body.querySelector(s),status=el('[role=status]'),verify=el('[data-verify]'),output=el('.sync-code'),input=el('[data-input]');
-  let watchdog,pc,host,send,connected=false,approved=false,otherApproved=false,peer,phase='text',inv,proposal,captured,closed=false,lastResult='';
+  let appliedText,syncTimer,watchdog,pc,host,send,connected=false,approved=false,otherApproved=false,peer,phase='text',inv,proposal,captured,closed=false,lastResult='';
   const last=localStorage.getItem('jsched.sync.last');status.textContent=(last?'Last completed sync: '+new Date(Number(last)).toLocaleString():'Ready to pair.')+' · '+(getState().syncPending?.length||0)+' local records waiting.';
-  function close(){clearTimeout(watchdog);closed=true;pc?.close();dialog.removeEventListener('close',close)}
-  dialog.addEventListener('close',close,{once:true});
-  function fail(e){if(closed)return;status.textContent=(e.message||String(e))+' Close and reopen Sync devices to retry.';verify.disabled=true;close()}
+  function close(){clearTimeout(syncTimer);clearTimeout(watchdog);closed=true;linked=null;pc?.close();dialog.removeEventListener('close',onDismiss)}
+  function onDismiss(){if(!linked)close()}
+  function updateLive(text){status.textContent=text;const live=body.querySelector('[data-live]');if(live)live.textContent=text}
+  async function again(){
+   if(closed||lastResult!=='done')return;
+   if(document.hidden||document.querySelector('dialog[open]:not(#tools)')){syncTimer=setTimeout(()=>again().catch(fail),1500);return}
+   lastResult='';phase='text';updateLive('Syncing planner changes…');
+   await send({kind:host?'start':'request'});
+  }
+  function queue(){clearTimeout(syncTimer);syncTimer=setTimeout(()=>again().catch(fail),800)}
+  dialog.addEventListener('close',onDismiss);
+  function fail(e){if(closed)return;updateLive((e.message||String(e))+' Close and reopen Sync devices to retry.');verify.disabled=true;close()}
   function code(value){
    output.hidden=false;output.querySelector('textarea').value=value;
    try{qr.draw(output.querySelector('canvas'),value)}catch{output.querySelector('canvas').hidden=true}
@@ -66,32 +84,44 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
   }
   function pick(key,field,a,b){
    const describe=v=>v===undefined?'Deleted':JSON.stringify(v).slice(0,300);
+   // For two live records, resolve attachments in the media phase.
+   if(field==='photoSignature')return a;
    const answer=prompt('Both devices changed '+key+' ('+field+').\n1 · This device: '+describe(a)+'\n2 · Other device: '+describe(b)+'\nEnter 1 or 2. Cancel stops sync.');
    if(answer!=='1'&&answer!=='2')throw Error('Conflict review cancelled.');
    return answer==='1'?a:b;
   }
   async function inventory(){
-   captured=JSON.stringify(getState());
-   inv=phase==='text'?{rows:snapshot(getState()),blobs:new Map()}:await mediaInventory(getState());
+   const current=getState();captured=JSON.stringify(current);
+   inv=await mediaInventory(current);
+   if(phase==='text'){
+    const rows=snapshot(current);
+    for(const [k,v] of Object.entries(inv.rows))rows[k].photoSignature=JSON.stringify(v);
+    inv={rows,blobs:new Map()};
+   }
   }
   async function apply(){
+   if(document.querySelector('dialog[open]:not(#tools)'))throw Error('Finish the open editor before syncing.');
    if(JSON.stringify(getState())!==captured)throw Error('Planner changed during sync.');
    const rows=phase==='text'?proposal:resolveMedia(proposal,inv.blobs);
    const next=applyRecords(getState(),rows,phase==='media');assertPlanner(next);
    if(!await replace(next))throw Error('Planner could not be saved.');
+   if(phase==='text')appliedText=JSON.stringify(snapshot(getState()));
   }
   async function advance(){
    if(phase==='text'){phase='media';status.textContent='Schedules saved. Checking lesson and reflection photos…';await send({kind:'media'});}
    else{await send({kind:'done'});await finish()}
   }
-  async function finish(){const next=getState();next.syncPending=[];if(!await replace(next))throw Error('Could not save sync receipt.');localStorage.setItem('jsched.sync.last',String(Date.now()));status.textContent='Sync complete. Both devices saved the planner and its class photos.';lastResult='done';verify.hidden=true}
+  async function finish(){const next=getState();if(JSON.stringify(snapshot(next))===appliedText)next.syncPending=[];if(!await replace(next))throw Error('Could not save sync receipt.');localStorage.setItem('jsched.sync.last',String(Date.now()));status.textContent='Sync complete. Both devices saved the planner and its class photos.';lastResult='done';verify.hidden=true;linked={queue,stop:close,status:()=>'Paired · Last sync '+new Date(Number(localStorage.getItem('jsched.sync.last'))).toLocaleTimeString()};updateLive('Sync complete. Both devices saved the planner and its class photos.');if(getState().syncPending?.length)queue()}
   async function receive(msg){
    if(msg.kind==='approved'){
     if(!/^[a-f0-9-]{36}$/.test(msg.id))throw Error('Invalid device ID.');
     peer=msg.id;otherApproved=true;if(approved&&host)await send({kind:'start'});return;
    }
    if(!approved||!otherApproved)throw Error('Device verification required.');
+   if(host&&msg.kind==='request'){if(lastResult==='done'){phase='text';lastResult='';await send({kind:'start'})}return}
    if(!host&&['start','media'].includes(msg.kind)){
+    lastResult='';
+    if(msg.kind==='media')await checkpoint(peer+'text',proposal);
     phase=msg.kind==='start'?'text':'media';status.textContent=phase==='text'?'Comparing schedules…':'Schedules saved. Comparing photos…';
     await inventory();await send({kind:'rows',rows:inv.rows});return;
    }
@@ -112,7 +142,7 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
    }
    if(!host&&msg.kind==='commit'){await acceptAssets(msg.assets);await apply();await send({kind:'saved'});return}
    if(host&&msg.kind==='saved'){await apply();await checkpoint(peer+phase,proposal);await advance();return}
-   if(!host&&msg.kind==='done'){await finish();return}
+   if(!host&&msg.kind==='done'){await checkpoint(peer+'media',proposal);await finish();return}
    throw Error('Unexpected sync message.');
   }
   function neededForPhase(){return phase==='media'?needed(proposal,inv.blobs):[]}
@@ -130,7 +160,7 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
   function channel(ch){
    send=messages(ch,receive,fail);
    ch.onopen=async()=>{try{connected=true;clearTimeout(watchdog);input.hidden=output.hidden=true;status.textContent='Compare on both screens: '+await pc.fingerprint();verify.hidden=false}catch(e){fail(e)}};
-   ch.onclose=()=>{if(!lastResult&&!closed)fail(Error('Connection closed. Saved schedules are available offline.'))};
+   ch.onclose=()=>{if(!closed)fail(Error('Connection closed. Saved schedules are available offline.'))};
    ch.onerror=()=>fail(Error('Peer connection failed.'));
   }
   function begin(isHost){

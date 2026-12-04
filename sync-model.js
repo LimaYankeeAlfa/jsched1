@@ -42,7 +42,7 @@ export function applyRecords(current,records,media){
    if(group!=='tasks')next[group]=next[group].map(x=>({...x,...records[group+'/'+x.id]}));
   }else{
    next[group]=Object.entries(records).filter(([k])=>k.startsWith(group+'/')).map(([k,row])=>{
-    const id=k.slice(group.length+1);return {...old.get(id),...row,id};
+    const id=k.slice(group.length+1), item={...old.get(id),...row,id};delete item.photoSignature;return item;
    });
   }
  }
