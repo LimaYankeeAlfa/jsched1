@@ -17,6 +17,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - run: python -m playwright install chromium
+      - run: python tests/peer-ui.py
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npx --yes --package @tauri-apps/cli@2 tauri build --bundles nsis
       - uses: actions/upload-artifact@v4

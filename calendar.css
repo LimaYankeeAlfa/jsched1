@@ -74,3 +74,5 @@ nav.dock a[aria-current=page] { color:var(--pink); box-shadow:none; }
 .photo-forecast small,.photo-forecast a {color:#e3eaf1;font-size:.75rem}
 .photo-forecast small:not(:empty)::after {content:" · "}
 .photo-forecast a {text-decoration:underline}
+
+#toolBody [hidden]{display:none}.sync-code canvas{display:block;width:min(100%,310px);height:auto;margin:10px auto}.sync-code textarea,[data-input] textarea{width:100%;min-height:55px;overflow-wrap:anywhere}

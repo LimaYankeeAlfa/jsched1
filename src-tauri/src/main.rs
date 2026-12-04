@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod planner;
+mod reminders;
+use tauri::Emitter;
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{fs, io::Write, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
@@ -32,8 +34,19 @@ fn export_backup(app: tauri::AppHandle, data: String) -> Result<String, String> 
     Ok(path.display().to_string())
 }
 
+fn reminder_target(args: impl Iterator<Item=String>) -> Option<String> {
+    args.filter_map(|s|s.strip_prefix("jsched://meeting/").map(str::to_owned))
+        .find(|id|id.len()<=100 && !id.is_empty() && id.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'))
+}
+#[tauri::command]
+fn launch_target() -> Option<String> { reminder_target(std::env::args()) }
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app,args,_| {
+            if let Some(window)=app.get_webview_window("main") {let _=window.unminimize();let _=window.set_focus();}
+            if let Some(id)=reminder_target(args.into_iter()){let _=app.emit("open-meeting",id);}
+        }))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             fs::create_dir_all(&dir)?;
@@ -42,7 +55,7 @@ fn main() {
             app.manage(path);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_planner, save_planner, export_backup])
+        .invoke_handler(tauri::generate_handler![load_planner, save_planner, export_backup, reminders::schedule_reminders, launch_target])
         .run(tauri::generate_context!())
         .expect("Could not start JSCHED");
 }

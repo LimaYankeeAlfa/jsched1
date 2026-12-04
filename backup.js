@@ -50,6 +50,7 @@ async function wallpapers(replacement){
  }finally{db.close()}
 }
 async function exportFile(planner){
+ delete planner.syncPending;
  for(const r of [...planner.events,...planner.library]){
   if(native&&r.photo?.startsWith('lessons/')){
    const {data}=await Filesystem.readFile({directory:Directory.Data,path:r.photo});

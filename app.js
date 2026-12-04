@@ -2,7 +2,11 @@ import {members,semesterDates,planEdit} from './series.js';
 import {setupBackup} from './backup.js';
 import {holiday,refreshHolidays} from './holidays.js';
 import {calendarScreen} from './calendar.js';
-import {native,openPlanner,writePlanner,photoUrl,savePhoto,requestReminders,syncAlarms} from './native.js';
+import {changedRecords} from './sync-model.js';
+import {setupSync} from './sync.js';
+import {windowsAlarms,lead} from './reminder-ui.js';
+import {alarmPlan} from './model.js';
+import {desktop,desktopCommand,native,openPlanner,writePlanner,photoUrl,savePhoto,requestReminders,syncAlarms} from './native.js';
 (async function jsched(){
 const $=q=>document.querySelector(q), form=$('#form'),dialog=$('#dialog'),panel=$('#workspace');
 const asDate=str=>new Date(str+'T12:00:00'),key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,plus=(s,n)=>{let d=asDate(s);d.setDate(d.getDate()+n);return key(d)},monday=s=>plus(s,-(asDate(s).getDay()+6)%7),dateLabel=(s,options)=>asDate(s).toLocaleDateString('en-US',options);
@@ -71,8 +75,9 @@ panel.onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.hasAttribut
 let imageData='',imageVersion=0;
 const toolsDialog=$('#tools'),body=$('#toolBody');
 function message(s){$('#notice').hidden=false;$('#notice').textContent=s}
-async function commit(){
+async function commit(syncWrite=false){
   state.events=events;state.tasks=tasks;
+  if(!syncWrite)state.syncPending=[...new Set([...(durable.syncPending||[]),...changedRecords(durable,state)])];
   const snapshot=structuredClone(state);
   document.body.inert=true;
   try{await writePlanner(snapshot);durable=snapshot}
@@ -82,7 +87,7 @@ async function commit(){
   return true;
 }
 let alarmQueue=Promise.resolve();
-function reconcile(){if(!native)return Promise.resolve();const copy=structuredClone(durable);alarmQueue=alarmQueue.then(()=>syncAlarms(copy)).catch(error=>message('Planner saved. Reminder update needs attention: '+error.message));return alarmQueue}
+function reconcile(){if(!native&&!desktop)return Promise.resolve();const copy=structuredClone(durable);alarmQueue=alarmQueue.then(()=>desktop?windowsAlarms(alarmPlan(copy,Date.now(),lead())):syncAlarms(copy,lead())).catch(error=>message('Planner saved. Reminder update needs attention: '+error.message));return alarmQueue}
 function tool(title,markup){$('#toolTitle').textContent=title;body.innerHTML=markup;if(!toolsDialog.open)toolsDialog.showModal()}
 $('#dismiss').onclick=()=>toolsDialog.close();
 function selectClasses(start,end){
@@ -195,11 +200,34 @@ function exportCalendar(){let clean=s=>s.replace(/\\/g,'\\\\').replace(/[;\n,]/g
 let registration=null;
 function reminders(){if(!state.alerts)return;let now=Date.now();for(let x of scheduled()){let start=instant(x,x.time),k=x.id+':'+start;if(now<start-600000||now>start+600000||state.sent[k])continue;state.sent[k]=true;let s=`${x.title} · ${x.time} Manila time`;message(s);if(registration&&globalThis.Notification?.permission==='granted')registration.showNotification('JSCHED reminder',{body:s,tag:k}).catch(()=>{});commit()}}
 $('#alerts').onclick=()=>{
-if(native){
-tool('Device reminders','<p>Get notified ten minutes before classes and 9:00 AM deadlines (Manila time), even offline. JSCHED refreshes the next 60 alarms when opened or edited. Timing depends on your device settings.</p><button id="deviceAlerts" class="primary"></button><p id="alarmStatus" role="status"></p>');
-const b=$('#deviceAlerts');const refresh=()=>b.textContent=state.alerts?'Turn reminders off':'Enable reminders';refresh();b.onclick=async()=>{try{if(!state.alerts&&!await requestReminders()){$('#alarmStatus').textContent='Allow notifications in the device settings.';return}state.alerts=!state.alerts;await commit();refresh()}catch(error){$('#alarmStatus').textContent=error.message}};return}
+if(native||desktop){
+ tool('Device reminders','<p>Schedule local reminders on this device, including when JSCHED is closed. Times are in Manila time.</p><label>Notify me<select id="leadTime"></select></label><button id="deviceAlerts" class="primary"></button><p id="alarmStatus" role="status"></p>');
+ const select=$('#leadTime');for(const n of [0,5,10,15,30])select.add(new Option(n?n+' minutes before':'At the start',n));
+ select.value=lead();select.onchange=async()=>{localStorage.setItem('jsched.lead',select.value);await reconcile()};
+ const b=$('#deviceAlerts');const refresh=()=>b.textContent=state.alerts?'Turn reminders off':'Enable reminders';refresh();
+ b.onclick=async()=>{try{if(native&&!state.alerts&&!await requestReminders()){$('#alarmStatus').textContent='Allow notifications in device settings.';return}
+ state.alerts=!state.alerts;await commit();refresh()}catch(error){$('#alarmStatus').textContent=error.message}};return}
 tool('Reminders',`<p>${navigator.onLine?'Online':'Offline'} · Manila time (UTC+8)</p><p>Get an alert 10 minutes before class. Task deadlines are checked at 9:00 AM. Keep JSCHED open for browser reminders.</p><button id="toggleAlerts" class="primary">${state.alerts?'Turn reminders off':'Enable reminders'}</button><hr><p>For offline alarms with JSCHED closed, import this snapshot into a device calendar that supports alarms. Export again after schedule changes.</p><button id="export">Download calendar with alarms</button><p id="permission" role="status"></p>`);$('#export').onclick=exportCalendar;$('#toggleAlerts').onclick=async()=>{state.alerts=!state.alerts;commit();let perm=globalThis.Notification?.permission;if(state.alerts&&perm==='default')try{perm=await Notification.requestPermission()}catch{}$('#permission').textContent=state.alerts?(perm==='granted'?'Browser and in-app reminders enabled.':'In-app reminders enabled. System notifications are unavailable or blocked.'):'Reminders disabled.';$('#toggleAlerts').textContent=state.alerts?'Turn reminders off':'Enable reminders';reminders()}};
-if(native){await reconcile();document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcile()})}else{setInterval(reminders,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reminders()});setTimeout(reminders,1000);}
+if(native||desktop){await reconcile();document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcile()})}else{setInterval(reminders,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reminders()});setTimeout(reminders,1000);}
+async function replacePlanner(next){state=next;events=next.events;tasks=next.tasks;const ok=await commit();render();return ok}
+setupSync({button:$('#pairDevices'),tool,dialog:toolsDialog,body,getState:()=>structuredClone(durable),replace:async next=>{state=next;events=next.events;tasks=next.tasks;const ok=await commit(true);render();return ok}});
+if(desktop){
+ const openTarget=id=>{
+  const item=events.find(e=>e.id===id);
+  if(item){calendar.select(item.date);location.hash='day';render();if(!dialog.open)editor(id)}
+  else if(tasks.some(t=>t.id===id)){location.hash='tasks';render()}
+ };
+ await window.__TAURI__.event.listen('open-meeting',e=>openTarget(e.payload));
+ const target=await desktopCommand('launch_target');if(target)openTarget(target);
+ function missedSummary(){
+  const now=Date.now(),before=Number(localStorage.getItem('jsched.alarm.lastSeen'))||now;
+  localStorage.setItem('jsched.alarm.lastSeen',String(now));
+  if(!state.alerts||now-before<300000)return;
+  const recent=scheduled().filter(e=>{const at=instant(e,e.time)-lead()*60000;return at>Math.max(before,now-86400000)&&at<=now});
+  if(recent.length)message(recent.length+' reminder time(s) passed while you were away.');
+ }
+ missedSummary();window.addEventListener('focus',missedSummary);window.addEventListener('pagehide',()=>localStorage.setItem('jsched.alarm.lastSeen',String(Date.now())));
+}
 setupBackup({button:$('#backup'),tool,body,getState:()=>structuredClone(durable),replace:async next=>{
  state=next;events=next.events;tasks=next.tasks;
  const ok=await commit();render();return ok;

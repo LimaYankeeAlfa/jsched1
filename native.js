@@ -24,6 +24,7 @@ export async function openPlanner(){
   if(!settings) return null;
   return {
     events:(await rows('SELECT m.*,l.notes,l.materials,l.caption,l.photo,r.note AS afterNote,r.photos AS afterPhotos,o.seriesId,o.anchor,o.cancelled FROM meetings m LEFT JOIN occurrence o ON o.meeting=m.id LEFT JOIN lessons l ON l.meeting=m.id LEFT JOIN reflections r ON r.meeting=m.id')).map(e=>({...e,afterPhotos:JSON.parse(e.afterPhotos||'[]')})),
+    syncPending:(await rows('SELECT key FROM sync_pending')).map(x=>x.key),
     tasks:(await rows('SELECT * FROM tasks')).map(t=>({...t,done:Boolean(t.done)})),
     closures:Object.fromEntries((await rows('SELECT * FROM closures')).map(c=>[c.date,{kind:c.kind,reason:c.reason}])),
     library:await rows('SELECT * FROM templates'),alerts:Boolean(settings.alerts),sent:{}
@@ -48,10 +49,10 @@ export async function photoUrl(path) {
 export async function requestReminders() {
   return (await alarms.requestPermissions()).display==='granted';
 }
-export async function syncAlarms(state) {
+export async function syncAlarms(state,lead=10) {
   if(!native) return;
   const pending=(await alarms.getPending()).notifications;
-  const desired=alarmPlan(state);
+  const desired=alarmPlan(state,Date.now(),lead);
   const existing=new Map(pending.map(n=>[n.extra?.signature,n]));
   const wanted=new Set(desired.map(e=>JSON.stringify([e.key,e.at,e.title])));
   const stale=pending.filter(n=>!wanted.has(n.extra?.signature));
