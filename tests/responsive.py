@@ -78,3 +78,4 @@ with sync_playwright() as pw:
         rows.append(r)
         print('LAYOUT '+json.dumps(r),flush=True)
         (out/'results.json').write_text(json.dumps(rows,indent=2))
+sys.exit(int(any(r['issues'] for r in rows)))
