@@ -47,7 +47,7 @@ jobs:
           target: google_apis
           script: |
             adb install "$(find qa-apk -name '*.apk' -print -quit)"
-            python tests/responsive.py --android
+            python tests/native-layout.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
