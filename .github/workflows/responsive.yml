@@ -1,0 +1,54 @@
+name: Android responsive layout check
+on:
+  push:
+    branches: [qa/android-layout-v12]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - run: pip install playwright==1.55.0 && playwright install --with-deps chromium
+      - run: |
+          python -m http.server 8000 --directory dist >/tmp/jsched-http.log 2>&1 &
+          python tests/responsive.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chromium-layout
+          path: layout-results
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47461039236
+          name: JSCHED-Android-test
+          path: qa-apk
+      - run: pip install playwright==1.55.0
+      - name: Enable KVM acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: |
+            adb install "$(find qa-apk -name '*.apk' -print -quit)"
+            python tests/responsive.py --android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-WebView-layout
+          path: layout-results
