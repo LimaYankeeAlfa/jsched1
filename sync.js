@@ -1,3 +1,5 @@
+import {manualControls} from './manual-ui.js';
+import {shortAuth} from './manual-auth.js';
 import qr from './vendor/pair-qr.js';
 import {pairing,messages} from './peer.js';
 import {snapshot,merge,applyRecords} from './sync-model.js';
@@ -65,7 +67,13 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
   const el=s=>body.querySelector(s),status=el('[role=status]'),verify=el('[data-verify]'),output=el('.sync-code'),input=el('[data-input]');
   let appliedText,syncTimer,watchdog,pc,host,send,connected=false,approved=false,otherApproved=false,peer,phase='text',inv,proposal,captured,closed=false,lastResult='';
   const last=localStorage.getItem('jsched.sync.last');status.textContent=(last?'Last completed sync: '+new Date(Number(last)).toLocaleString():'Ready to pair.')+' · '+(getState().syncPending?.length||0)+' local records waiting.';
-  function close(){clearTimeout(syncTimer);clearTimeout(watchdog);closed=true;linked=null;pc?.close();dialog.removeEventListener('close',onDismiss)}
+  let manual=false, pin, auth, verified=false, deadline, authPhase='initial';
+  const stopManual=manualControls({body,active:()=>!closed,fail,begin:(isHost,code)=>{
+   manual=true;pin=code;host=isHost;pc=pairing(channel);
+   deadline=setTimeout(()=>fail(Error('Pairing code expired.')),120000);
+   return pc;
+  }});
+  function close(){stopManual();clearTimeout(deadline);clearTimeout(syncTimer);clearTimeout(watchdog);closed=true;linked=null;pc?.close();dialog.removeEventListener('close',onDismiss)}
   function onDismiss(){if(!linked)close()}
   function updateLive(text){status.textContent=text;const live=body.querySelector('[data-live]');if(live)live.textContent=text}
   async function again(){
@@ -113,6 +121,26 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
   }
   async function finish(){const next=getState();if(JSON.stringify(snapshot(next))===appliedText)next.syncPending=[];if(!await replace(next))throw Error('Could not save sync receipt.');localStorage.setItem('jsched.sync.last',String(Date.now()));status.textContent='Sync complete. Both devices saved the planner and its class photos.';lastResult='done';verify.hidden=true;linked={queue,stop:close,status:()=>'Paired · Last sync '+new Date(Number(localStorage.getItem('jsched.sync.last'))).toLocaleTimeString()};updateLive('Sync complete. Both devices saved the planner and its class photos.');if(getState().syncPending?.length)queue()}
   async function receive(msg){
+   if(closed)return;
+   if(manual&&!verified){
+    const session=await auth;
+    if(!session || closed)throw Error('Pairing session unavailable.');
+    try{
+     if(host && authPhase==='initial' && msg.kind==='response'){
+      const confirmation=await session.verify(msg);
+      if(closed)return;
+      await send(confirmation);
+     }else if(!host && authPhase==='initial' && msg.kind==='challenge'){
+      authPhase='awaiting confirmation';
+      await send(await session.answer(msg));return;
+     }else if(!host && authPhase==='awaiting confirmation' && msg.kind==='confirmed'){
+      await session.verify(msg);
+     }else throw Error('Unexpected proof');
+    }catch{throw Error('Pairing failed. Start again with a new code.')}
+    if(closed)return;
+    verified=true;approved=true;clearTimeout(deadline);stopManual();
+    await send({kind:'approved',id:deviceId()});return;
+   }
    if(msg.kind==='approved'){
     if(!/^[a-f0-9-]{36}$/.test(msg.id))throw Error('Invalid device ID.');
     peer=msg.id;otherApproved=true;if(approved&&host)await send({kind:'start'});return;
@@ -158,13 +186,18 @@ export function setupSync({button,tool,dialog,body,getState,replace}){
    }
   }
   function channel(ch){
-   send=messages(ch,receive,fail);
-   ch.onopen=async()=>{try{connected=true;clearTimeout(watchdog);input.hidden=output.hidden=true;status.textContent='Compare on both screens: '+await pc.fingerprint();verify.hidden=false}catch(e){fail(e)}};
+   send=messages(ch,receive,fail,()=>approved&&otherApproved?128*1024*1024:4096);
+   ch.onopen=async()=>{try{connected=true;clearTimeout(watchdog);input.hidden=output.hidden=true;if(manual){
+    status.textContent='Checking pairing code…';
+    auth=shortAuth(host,pin,pc.binding());pin=null;
+    const session=await auth;if(!closed && host)await send(session.challenge);
+    return;
+   }status.textContent='Compare on both screens: '+await pc.fingerprint();verify.hidden=false}catch(e){fail(e)}};
    ch.onclose=()=>{if(!closed)fail(Error('Connection closed. Saved schedules are available offline.'))};
    ch.onerror=()=>fail(Error('Peer connection failed.'));
   }
   function begin(isHost){
-   host=isHost;pc=pairing(channel);el('[data-start]').hidden=el('[data-join]').hidden=true;input.hidden=false;
+   stopManual();host=isHost;pc=pairing(channel);el('[data-start]').hidden=el('[data-join]').hidden=true;input.hidden=false;
    status.textContent=host?'Scan or copy this offer to the phone, then paste its reply here.':'Paste the offer from Windows, then send your reply back.';
   }
   el('[data-start]').onclick=async()=>{try{begin(true);code(await pc.offer())}catch(e){fail(e)}};

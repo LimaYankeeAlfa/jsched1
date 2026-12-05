@@ -12,7 +12,8 @@ async function decodeCode(code){
 }
 export function pairing(onChannel){
  const pc=new RTCPeerConnection({iceServers:[]});
- pc.ondatachannel=e=>onChannel(e.channel);
+ let acceptedChannel=false;
+ pc.ondatachannel=e=>{if(acceptedChannel||e.channel.label!=='jsched'){e.channel.close();return}acceptedChannel=true;onChannel(e.channel)};
  async function local(description){
   await pc.setLocalDescription(description);
   if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
@@ -24,9 +25,14 @@ export function pairing(onChannel){
   return encodeCode(pc.localDescription.toJSON());
  }
  return {
-  offer:async()=>{onChannel(pc.createDataChannel('jsched'));return local(await pc.createOffer())},
+  offer:async()=>{acceptedChannel=true;onChannel(pc.createDataChannel('jsched'));return local(await pc.createOffer())},
   answer:async code=>{await pc.setRemoteDescription(await decodeCode(code));return local(await pc.createAnswer())},
   finish:async code=>pc.setRemoteDescription(await decodeCode(code)),
+  binding:()=>[pc.localDescription,pc.remoteDescription].sort((a,b)=>a.type==='offer'?-1:1).map(d=>{
+   const lines=d.sdp.split(/\r?\n/).filter(line=>line.startsWith('a=fingerprint:'));
+   if(!lines.length || new Set(lines).size!==1 || !/^a=fingerprint:sha-256 (?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i.test(lines[0]))throw Error('Could not verify the encrypted connection.');
+   return lines[0].toUpperCase();
+  }).join('|'),
   fingerprint:async()=>{
    const prints=[pc.localDescription,pc.remoteDescription].map(d=>d.sdp.match(/a=fingerprint:sha-256 ([^\r\n]+)/i)?.[1]);
    if(prints.some(v=>!v))throw Error('Could not verify connection.');
@@ -35,7 +41,7 @@ export function pairing(onChannel){
   },close:()=>pc.close()
  };
 }
-export function messages(channel,onMessage,onError){
+export function messages(channel,onMessage,onError,limit=()=>limit()){
  let parts=[],length=0,serial=Promise.resolve();
  channel.onmessage=e=>{
   try{
@@ -44,7 +50,7 @@ export function messages(channel,onMessage,onError){
     const msg=JSON.parse(parts.join(''));parts=[];length=0;
     serial=serial.then(()=>onMessage(msg)).catch(onError);return;
    }
-   if(!e.data.startsWith('+')||(length+=e.data.length)>128*1024*1024)throw Error('Sync payload too large.');
+   if(!e.data.startsWith('+')||(length+=e.data.length)>limit())throw Error('Sync payload too large.');
    parts.push(e.data.slice(1));
   }catch(err){onError(err)}
  };

@@ -2,6 +2,7 @@
 
 mod planner;
 mod reminders;
+mod manual;
 use tauri::Emitter;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -55,7 +56,7 @@ fn main() {
             app.manage(path);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_planner, save_planner, export_backup, reminders::schedule_reminders, launch_target])
+        .invoke_handler(tauri::generate_handler![load_planner, save_planner, export_backup, reminders::schedule_reminders, launch_target, manual::manual_start, manual::manual_answer, manual::manual_stop])
         .run(tauri::generate_context!())
         .expect("Could not start JSCHED");
 }

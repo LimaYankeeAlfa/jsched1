@@ -42,3 +42,33 @@ with sync_playwright() as pw:
  z.wait_for_function("JSON.parse(localStorage.getItem('jsched.v2')).events.some(e=>e.title==='Synced class')",timeout=15000)
  print('Verified connected auto-sync after a local edit.')
  print('Verified two isolated clients, encrypted WebRTC, second pairing, independent offline changes and attachment list.')
+ # Exercise manual-pair UI over real WebRTC; only the native LAN calls are simulated.
+ signaling={}
+ def windows(cmd,options):
+  if cmd=='manual_start':signaling.update(options,answer=None)
+  if cmd=='manual_answer':return signaling.get('answer')
+ def android(cmd,options):
+  if cmd=='discover':return {'pcs':[{'name':'Teacher PC','address':'192.168.1.2','id':signaling['id']}]}
+  if 'answer' in options:
+   signaling['answer']=options['answer'];return {'accepted':True}
+  return {'offer':signaling['offer']}
+ a.expose_function('windowsPair',windows)
+ z.expose_function('androidPair',android)
+ z.add_init_script("""window.Capacitor={PluginHeaders:[{name:'ManualPair',methods:['discover','exchange'].map(name=>({name,rtype:'promise'}))}],nativePromise:(plugin,cmd,options)=>window.androidPair(cmd,options||{})}""")
+ for wrong in (True,False):
+  for p in pages:p.reload()
+  a.evaluate("window.__TAURI__={core:{invoke:window.windowsPair}}")
+  z.evaluate("window.Capacitor.getPlatform=()=>'android'")
+  for p in pages:
+   p.locator('.more summary').click()
+   p.locator('#pairDevices').click()
+  a.get_by_text('Pair manually',exact=True).click()
+  code=a.locator('#tools section strong').inner_text()
+  assert len(code)==4 and code.isalnum()
+  z.get_by_text('Pair manually',exact=True).click()
+  z.get_by_label('Pairing code',exact=True).fill(('0000' if code!='0000' else '0001') if wrong else code.lower())
+  z.get_by_text('Pair and sync',exact=True).click()
+  if wrong:a.get_by_text('Pairing failed.',exact=False).wait_for()
+  else:
+   for p in pages:p.get_by_text('Sync complete.',exact=False).wait_for()
+ print('Verified manual pairing rejects the wrong code and syncs with the correct four characters.')
